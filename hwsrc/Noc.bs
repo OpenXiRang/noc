@@ -92,6 +92,21 @@ instance Topology P2P where
       West  -> if here == 1 then Just 0 else Nothing
       _     -> Nothing
 
+data (Line :: # -> *) n = Line
+
+instance Topology (Line n) where
+  nodes _ = valueOf n
+  step _ here dest =
+    if dest > here then East
+    else if dest < here then West
+    else Local
+  neighbour t here d =
+    let cnt = nodes t
+    in  case d of
+          East -> if here + 1 < cnt then Just (here + 1) else Nothing
+          West -> if here > 0 then Just (here - 1) else Nothing
+          _    -> Nothing
+
 interface Router dw =
     inp  :: Vector.Vector 5 (Put (Pkt dw))
     outp :: Vector.Vector 5 (Get (Pkt dw))
