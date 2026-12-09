@@ -1,0 +1,217 @@
+package NocTopo where
+
+import Noc
+import NocTypes
+
+-- Deadlock-free virtual-channel routing contract extending base Topology.
+class (Topology t) => VcTopology t where
+  vcStep  :: t -> Integer -> Integer -> Dir -> UInt 4 -> (Dir, UInt 4)
+  minVcs  :: t -> Integer
+  maxHops :: t -> Integer
+
+instance VcTopology (Mesh w h) where
+  vcStep t here dest _ vc = (step t here dest, vc)
+  minVcs _ = 1
+  maxHops t = (meshCols t - 1) + (meshRows t - 1)
+
+-- Dimension-ordered Y-then-X Mesh; paired with XY Mesh on separate VNets for protocol isolation.
+data (MeshYX :: # -> # -> *) w h = MeshYX
+
+instance Topology (MeshYX w h) where
+  nodes _ = valueOf w * valueOf h
+  step _ here dest =
+    let cols = valueOf w
+        hx = here `mod` cols
+        hy = here `div` cols
+        dx = dest `mod` cols
+        dy = dest `div` cols
+    in  if dy > hy then South
+        else if dy < hy then North
+        else if dx > hx then East
+        else if dx < hx then West
+        else Local
+  neighbour _ here d =
+    let cols = valueOf w
+        rows = valueOf h
+        x = here `mod` cols
+        y = here `div` cols
+    in  case d of
+          North -> if y > 0 then Just (here - cols) else Nothing
+          South -> if y + 1 < rows then Just (here + cols) else Nothing
+          East  -> if x + 1 < cols then Just (here + 1) else Nothing
+          West  -> if x > 0 then Just (here - 1) else Nothing
+          Local -> Nothing
+
+instance VcTopology (MeshYX w h) where
+  vcStep t here dest _ vc = (step t here dest, vc)
+  minVcs _ = 1
+  maxHops _ = (valueOf w - 1) + (valueOf h - 1)
+
+instance VcTopology P2P where
+  vcStep t here dest _ vc = (step t here dest, vc)
+  minVcs _ = 1
+  maxHops _ = 1
+
+instance VcTopology (Line n) where
+  vcStep t here dest _ vc = (step t here dest, vc)
+  minVcs _ = 1
+  maxHops _ = valueOf n - 1
+
+-- Unidirectional ring with dateline VC escape across wrap link (n-1 -> 0).
+data (UniRing :: # -> *) n = UniRing
+
+instance Topology (UniRing n) where
+  nodes _ = valueOf n
+  step _ here dest = if here == dest then Local else East
+  neighbour _ here d =
+    let n = valueOf n
+    in  case d of
+          East -> if n > 1 then Just ((here + 1) `mod` n) else Nothing
+          West -> if n > 1 then Just ((here + n - 1) `mod` n) else Nothing
+          _    -> Nothing
+
+instance VcTopology (UniRing n) where
+  vcStep _ here dest _ vc =
+    let n = valueOf n
+    in  if here == dest then (Local, vc)
+        else if here == n - 1 then (East, datelinePromote vc)
+        else (East, vc)
+  minVcs _ = 2
+  maxHops _ = valueOf n - 1
+
+-- Bidirectional shortest-path ring with per-direction dateline VC escape (CDG acyclic with 2 VCs).
+data (BiRing :: # -> *) n = BiRing
+
+instance Topology (BiRing n) where
+  nodes _ = valueOf n
+  step _ here dest =
+    let n   = valueOf n
+        fwd = (dest - here + n) `mod` n
+        bwd = (here - dest + n) `mod` n
+    in  if here == dest then Local
+        else if fwd <= bwd then East
+        else West
+  neighbour _ here d =
+    let n = valueOf n
+    in  case d of
+          East -> if n > 1 then Just ((here + 1) `mod` n) else Nothing
+          West -> if n > 1 then Just ((here + n - 1) `mod` n) else Nothing
+          _    -> Nothing
+
+instance VcTopology (BiRing n) where
+  vcStep _ here dest _ vc =
+    let n   = valueOf n
+        fwd = (dest - here + n) `mod` n
+        bwd = (here - dest + n) `mod` n
+    in  if here == dest then (Local, vc)
+        else if fwd <= bwd then
+          if here == n - 1 then (East, datelinePromote vc) else (East, vc)
+        else
+          if here == 0 then (West, datelinePromote vc) else (West, vc)
+  minVcs _ = 2
+  maxHops _ = valueOf n `div` 2
+
+-- 2D wraparound Torus using XY DOR + per-dimension dateline VC reset/promotion (acyclic with 2 VCs).
+data (Torus :: # -> # -> *) w h = Torus
+
+instance Topology (Torus w h) where
+  nodes _ = valueOf w * valueOf h
+  step _ here dest =
+    let w    = valueOf w
+        h    = valueOf h
+        hx   = here `mod` w
+        hy   = here `div` w
+        dx   = dest `mod` w
+        dy   = dest `div` w
+        fwdX = (dx - hx + w) `mod` w
+        bwdX = (hx - dx + w) `mod` w
+        fwdY = (dy - hy + h) `mod` h
+        bwdY = (hy - dy + h) `mod` h
+    in  if dx /= hx then
+          if fwdX <= bwdX then East else West
+        else if dy /= hy then
+          if fwdY <= bwdY then South else North
+        else Local
+  neighbour _ here d =
+    let w = valueOf w
+        h = valueOf h
+        x = here `mod` w
+        y = here `div` w
+    in  case d of
+          North -> if h > 1 then Just (((y + h - 1) `mod` h) * w + x) else Nothing
+          South -> if h > 1 then Just (((y + 1) `mod` h) * w + x) else Nothing
+          East  -> if w > 1 then Just (y * w + ((x + 1) `mod` w)) else Nothing
+          West  -> if w > 1 then Just (y * w + ((x + w - 1) `mod` w)) else Nothing
+          Local -> Nothing
+
+instance VcTopology (Torus w h) where
+  vcStep _ here dest inDir vc =
+    let w    = valueOf w
+        h    = valueOf h
+        hx   = here `mod` w
+        hy   = here `div` w
+        dx   = dest `mod` w
+        dy   = dest `div` w
+        fwdX = (dx - hx + w) `mod` w
+        bwdX = (hx - dx + w) `mod` w
+        fwdY = (dy - hy + h) `mod` h
+        bwdY = (hy - dy + h) `mod` h
+        dirX = if fwdX <= bwdX then East else West
+        dirY = if fwdY <= bwdY then South else North
+        crossX = ((dirX == East) && (hx == w - 1)) || ((dirX == West) && (hx == 0))
+        enteringY = (inDir /= North) && (inDir /= South)
+        baseVcY = if enteringY then datelineReset vc else vc
+        crossY = ((dirY == South) && (hy == h - 1)) || ((dirY == North) && (hy == 0))
+    in  if dx /= hx then
+          (dirX, if crossX then datelinePromote vc else vc)
+        else if dy /= hy then
+          (dirY, if crossY then datelinePromote baseVcY else baseVcY)
+        else
+          (Local, vc)
+  minVcs _ = 2
+  maxHops _ = (valueOf w `div` 2) + (valueOf h `div` 2)
+
+-- 5-node Hub-and-Spoke Star: node 0 is hub; 1=North, 2=East, 3=South, 4=West.
+data Star5 = Star5
+
+instance Topology Star5 where
+  nodes _ = 5
+  step _ here dest =
+    if here == dest then Local
+    else if here == 0 then
+      if dest == 1 then North
+      else if dest == 2 then East
+      else if dest == 3 then South
+      else West
+    else
+      if here == 1 then South
+      else if here == 2 then West
+      else if here == 3 then North
+      else East
+  neighbour _ here d =
+    if here == 0 then
+      case d of
+        North -> Just 1
+        East  -> Just 2
+        South -> Just 3
+        West  -> Just 4
+        Local -> Nothing
+    else
+      if ((here == 1) && (d == South))
+         || ((here == 2) && (d == West))
+         || ((here == 3) && (d == North))
+         || ((here == 4) && (d == East))
+      then Just 0
+      else Nothing
+
+instance VcTopology Star5 where
+  vcStep t here dest _ vc = (step t here dest, vc)
+  minVcs _ = 1
+  maxHops _ = 2
+
+-- Concentrated Mesh (CMesh) endpoint-to-router and local-port mapping helpers.
+cmeshRouterOf :: Integer -> Integer -> Integer
+cmeshRouterOf conc ep = ep `div` conc
+
+cmeshLocalOf :: Integer -> Integer -> Integer
+cmeshLocalOf conc ep = ep `mod` conc

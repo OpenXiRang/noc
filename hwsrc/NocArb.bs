@@ -1,0 +1,75 @@
+package NocArb where
+
+import qualified Vector
+
+-- Fixed lowest-index priority picker for arbitrary vector sizes.
+fixedPick :: (Add 1 _a n, Log n w) => Vector.Vector n Bool -> Maybe (UInt w)
+fixedPick reqs =
+  let indices :: Vector.Vector n (UInt w)
+      indices = Vector.genWith fromInteger
+  in  Vector.find (\ i -> Vector.select reqs i) indices
+
+-- Rotate in a 1-bit-wider type so (turn + offset) never wraps modulo 2^w on non-power-of-two n.
+wrapMod :: (Add w 1 w1) => UInt w1 -> Integer -> UInt w
+wrapMod s lim = truncate (if s >= fromInteger lim then s - fromInteger lim else s)
+
+rrPick :: (Add 1 _a n, Log n w, Add w 1 w1) => Vector.Vector n Bool -> UInt w -> Maybe (UInt w)
+rrPick reqs turn =
+  let n :: Integer
+      n = valueOf n
+      stepIdx :: Integer -> UInt w
+      stepIdx k = wrapMod (zeroExtend turn + fromInteger k) n
+      order :: Vector.Vector n (UInt w)
+      order = Vector.genWith stepIdx
+  in  Vector.find (\ i -> Vector.select reqs i) order
+
+-- Strict 4-level QoS priority with round-robin fairness within the highest active class.
+qosPick :: (Add 1 _a n, Log n w, Add w 1 w1) => Vector.Vector n Bool -> Vector.Vector n (UInt 2) -> UInt w -> Maybe (UInt w)
+qosPick reqs qoses turn =
+  let clsMask :: UInt 2 -> Vector.Vector n Bool
+      clsMask q = Vector.zipWith (\ r v -> r && (v == q)) reqs qoses
+  in  case rrPick (clsMask 3) turn of
+        Just i  -> Just i
+        Nothing -> case rrPick (clsMask 2) turn of
+                     Just i  -> Just i
+                     Nothing -> case rrPick (clsMask 1) turn of
+                                  Just i  -> Just i
+                                  Nothing -> rrPick (clsMask 0) turn
+
+-- Upper-triangular strict total order: m[i][j] == 1 means requester i beats requester j.
+initMatrix :: (Add 1 _a n) => Vector.Vector n (Bit n)
+initMatrix =
+  let mkRow :: Integer -> Bit n
+      mkRow i =
+        let cols :: Vector.Vector n Bool
+            cols = Vector.genWith (\ j -> i < j)
+        in  pack cols
+  in  Vector.genWith mkRow
+
+-- Grants i iff no other active requester j holds priority over i in the tournament matrix.
+matrixPick :: (Add 1 _a n, Log n w) => Vector.Vector n Bool -> Vector.Vector n (Bit n) -> Maybe (UInt w)
+matrixPick reqs mat =
+  let beaten :: Integer -> Bool
+      beaten i =
+        let jVec :: Vector.Vector n Bool
+            jVec = Vector.genWith (\ j -> (i /= j) && (Vector.!!) reqs j && (Vector.!!) (unpack ((Vector.!!) mat j)) i)
+        in  Vector.any (\ b -> b) jVec
+      elig :: Vector.Vector n Bool
+      elig = Vector.genWith (\ i -> (Vector.!!) reqs i && not (beaten i))
+  in  case fixedPick elig of
+        Just w  -> Just w
+        Nothing -> fixedPick reqs
+
+-- Demote winner to lowest priority so sustained requesters cannot starve.
+matrixUpdate :: (Add 1 _a n, Log n w) => Vector.Vector n (Bit n) -> UInt w -> Vector.Vector n (Bit n)
+matrixUpdate mat winner =
+  let updRow :: Integer -> Bit n
+      updRow i =
+        if (fromInteger i) == winner then 0
+        else
+          let curBits :: Vector.Vector n Bool
+              curBits = unpack ((Vector.!!) mat i)
+              newBits :: Vector.Vector n Bool
+              newBits = Vector.update curBits winner True
+          in  pack newBits
+  in  Vector.genWith updRow

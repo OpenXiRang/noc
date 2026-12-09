@@ -1,0 +1,103 @@
+package NocTypes where
+
+import qualified Vector
+import Noc
+
+-- Flit position within a wormhole packet; single-flit packets carry both head and tail semantics.
+data FlitKind = FlitHead | FlitBody | FlitTail | FlitSingle
+  deriving (Bits, Eq, FShow)
+
+data VNet = VnReq | VnRsp | VnCoh | VnWide
+  deriving (Bits, Eq, FShow)
+
+data QosClass = QosLow | QosNorm | QosHigh | QosRt
+  deriving (Bits, Eq, FShow)
+
+data ChannelClass = ChNarrow | ChWide
+  deriving (Bits, Eq, FShow)
+
+data ArbPolicy = ArbRR | ArbQos | ArbMatrix
+  deriving (Bits, Eq, FShow)
+
+-- Canonical 32-bit wormhole header anchored at Flit.payload[31:0] on FlitHead and FlitSingle.
+struct FlitHdr =
+    dest   :: UInt 8
+    src    :: UInt 8
+    vnet   :: UInt 2
+    qos    :: UInt 2
+    txnId  :: Bit 6
+    opcode :: Bit 4
+    rsvd   :: Bit 2
+  deriving (Bits, Eq, FShow)
+
+struct Flit fw =
+    kind    :: FlitKind
+    vc      :: UInt 4
+    vnet    :: UInt 2
+    qos     :: UInt 2
+    payload :: Bit fw
+  deriving (Bits, Eq, FShow)
+
+struct Credit =
+    vc :: UInt 4
+  deriving (Bits, Eq, FShow)
+
+struct RouterStats =
+    txFlits     :: UInt 32
+    stallCycles :: UInt 32
+    credBlocked :: UInt 32
+  deriving (Bits, Eq, FShow)
+
+struct AddrRule aw =
+    base :: Bit aw
+    span :: Bit aw
+    dest :: UInt 8
+  deriving (Bits, Eq, FShow)
+
+isHeadFlit :: Flit fw -> Bool
+isHeadFlit f = (f.kind == FlitHead) || (f.kind == FlitSingle)
+
+isTailFlit :: Flit fw -> Bool
+isTailFlit f = (f.kind == FlitTail) || (f.kind == FlitSingle)
+
+isSingleFlit :: Flit fw -> Bool
+isSingleFlit f = f.kind == FlitSingle
+
+isBodyOrTail :: Flit fw -> Bool
+isBodyOrTail f = (f.kind == FlitBody) || (f.kind == FlitTail)
+
+vnetToUInt :: VNet -> UInt 2
+vnetToUInt v = unpack (pack v)
+
+qosToUInt :: QosClass -> UInt 2
+qosToUInt q = unpack (pack q)
+
+packHdr :: FlitHdr -> Bit 32
+packHdr = pack
+
+unpackHdr :: Bit 32 -> FlitHdr
+unpackHdr = unpack
+
+-- Maps each virtual network to an even base VC so 2-VC dateline promotion stays inside the same VNet.
+vnetBaseVc :: UInt 2 -> UInt 4
+vnetBaseVc v = (zeroExtend v) << 1
+
+datelinePromote :: UInt 4 -> UInt 4
+datelinePromote vc = unpack ((pack vc) | (0x1 :: Bit 4))
+
+datelineReset :: UInt 4 -> UInt 4
+datelineReset vc = unpack ((pack vc) & (0xE :: Bit 4))
+
+turnAllowedXY :: Dir -> Dir -> Bool
+turnAllowedXY inDir outDir =
+  not (((inDir == North) || (inDir == South)) && ((outDir == East) || (outDir == West)))
+
+turnAllowedWestFirst :: Dir -> Dir -> Bool
+turnAllowedWestFirst inDir outDir =
+  not (((inDir == North) || (inDir == South)) && (outDir == West))
+
+matchAddrRule :: Vector.Vector k (AddrRule aw) -> Bit aw -> Maybe (UInt 8)
+matchAddrRule tbl addr =
+  case Vector.find (\ r -> (addr >= r.base) && (addr < (r.base + r.span))) tbl of
+    Just r  -> Just r.dest
+    Nothing -> Nothing

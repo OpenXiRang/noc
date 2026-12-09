@@ -7,8 +7,8 @@ lang:
 - bsv
 identity:
   slug: noc-tapeout-bsv
-  display_name: Network on chip
-  summary: Deadlock-free Mesh, P2P, Line, and 2-VC Ring routers with Stream port adapters.
+  display_name: Unified Network-on-Chip Framework
+  summary: Unified multi-VC wormhole NoC framework featuring BH topology/arbiter libraries, credit-based pipelined routers, concentrated meshes, FlooNoC wide/narrow split, and protocol-agnostic NIs.
   category: infrastructure
   maturity: simulated
 deps:
@@ -29,6 +29,6 @@ area:
     tool: ecc
     pdk: ics55
     freq_mhz: 100
-    measured: '2026-09-16'
-    toolchain: bsc 2026.01 · yosys 0.68+195 · ecc 0.1.0a11
-    gen_digest: sha256:9a382f50a3f0c988
+    measured: '2026-12-09'
+    toolchain: bsc 2026.01 · ecc 0.1.0a12
+    gen_digest: sha256:ed59a6e1e3a210c3
