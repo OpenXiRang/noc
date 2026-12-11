@@ -1,34 +1,18 @@
 name: noc
 version: 0.1.0
-spec: '0.3'
+spec: '2.0'
 kind: library
 lang:
 - bh
 - bsv
 identity:
-  slug: noc-tapeout-bsv
+  slug: noc-openxirang-bsv
   display_name: Unified Network-on-Chip Framework
-  summary: Unified multi-VC wormhole NoC framework featuring BH topology/arbiter libraries, credit-based pipelined routers, concentrated meshes, FlooNoC wide/narrow split, and protocol-agnostic NIs.
+  summary: Unified multi-VC wormhole NoC framework featuring BH topology/arbiter libraries,
+    credit-based pipelined routers, concentrated meshes, FlooNoC wide/narrow split,
+    and protocol-agnostic NIs.
   category: infrastructure
-  maturity: simulated
+  maturity: formal
 deps:
-  hwcore: ^0.1
-area:
-  probe:
-    module: mkMeshProbe
-    src: htest/Probe.bsv
-    check: true
-  base:
-    fixed: 29655.47
-  model: single-point
-  error:
-    bound: 0.05
-    sign: over
-    note: 'the probe is a 2x2 mesh with 32-bit payloads and every port brought out, measured at 26959.52; synthesis repeats the same RTL within 3 percent, so the price carries a 10 percent margin. A network grows with its node count; this price is for the smallest mesh until an assembly measures one'
-  corner:
-    tool: ecc
-    pdk: ics55
-    freq_mhz: 100
-    measured: '2026-12-09'
-    toolchain: bsc 2026.01 · ecc 0.1.0a12
-    gen_digest: sha256:ed59a6e1e3a210c3
+  xrabi: ^0.1
+  xrchan: ^0.1

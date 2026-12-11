@@ -1,0 +1,15 @@
+[options]
+mode bmc
+depth 1
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+read -formal mkNocFormalTop.v
+read -formal -sv noc_props.sv
+prep -top noc_props
+
+[files]
+build/mkNocFormalTop.v
+noc_props.sv
