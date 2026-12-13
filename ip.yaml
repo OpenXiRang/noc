@@ -2,6 +2,7 @@ name: noc
 version: 0.1.0
 spec: '2.0'
 kind: library
+layer: L3b
 lang:
 - bh
 - bsv
