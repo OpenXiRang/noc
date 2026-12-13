@@ -17,3 +17,18 @@ identity:
 deps:
   xrabi: ^0.1
   xrchan: ^0.1
+noc:
+  coherent: true
+  sink_drain: true
+  vc_classes:
+    req: 0
+    probe: 1
+    grant: 2
+    finish: 3
+sched:
+  sigma:
+    ctrl:
+      req_to_rdy: false
+      req_to_rsp: false
+      rdy_to_req: false
+      rsp_to_req: false
