@@ -1,0 +1,31 @@
+package TokenBucketQos (
+  TokenBucketCfg(..), TokenBucketIfc(..), mkTokenBucketQos
+) where
+
+struct TokenBucketCfg =
+  burstMax :: UInt 16
+  refill   :: UInt 16
+ deriving (Bits, Eq, FShow)
+
+interface TokenBucketIfc =
+  allow   :: Bool
+  consume :: Action
+  tokens  :: UInt 16
+
+mkTokenBucketQos :: TokenBucketCfg -> Module TokenBucketIfc
+mkTokenBucketQos cfg =
+  module
+    tok    <- mkReg cfg.burstMax
+    didUse <- mkDWire False
+
+    rules
+      "tb_refill": when True ==> do
+        let base = if didUse && tok > 0 then tok - 1 else tok
+            sum  = base + cfg.refill
+            next = if sum > cfg.burstMax then cfg.burstMax else sum
+        tok := next
+
+    interface TokenBucketIfc
+      allow   = tok > 0
+      consume = didUse := True
+      tokens  = tok
