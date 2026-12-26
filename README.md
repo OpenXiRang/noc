@@ -19,7 +19,7 @@
 - **Wire & Arbiters (`NocTypes.bs`, `NocArb.bs`)**: canonical `FlitHdr` framing, `VNet` isolation, `QosClass`, round-robin, 4-level QoS, and tournament Matrix LRU arbiters.
 - **Topologies (`Noc.bs`, `NocTopo.bs`)**: `Mesh`, `MeshYX`, `P2P`, `Line`, `UniRing`, `BiRing`, `Torus` (2D dateline VC reset/promotion), `Star5`, and CMesh helpers.
 - **Credit-Based Routers (`NocRouter.bsv`)**: two-stage separable switch allocator with HoL-blocking immunity, wormhole locking, pipelined credit repeaters, and `Concentrator`.
-- **Protocol NIs (`NocNi.bsv`, `NocStream.bsv`)**: `RegTarget`/`RegManager` SAM initiator/responder, FlooNoC-style dual-channel Narrow (64b) + Wide (128b) `MemIf` bridge, and multi-beat wormhole `Stream` NI.
+- **Protocol NIs & GALS QoS (`NocNi.bsv`, `NocStream.bsv`, `NocAsyncTileNi.bsv`, `TokenBucketQos.bs`)**: `RegTarget`/`RegManager` SAM initiator/responder, dual-channel Narrow (64b) + Wide (128b) `MemIf` bridge, multi-beat wormhole `Stream` NI, GALS async tile NI, and token-bucket QoS shaper.
 - **Specification**: see [docs/SPEC.md](docs/SPEC.md).
 
 <hr>
@@ -27,8 +27,8 @@
 <h3>Usage</h3>
 
 ```console
-$ xirang lint noc
-$ xirang test noc
+$ ran lint noc
+$ ran test noc
 ```
 
 <hr>
